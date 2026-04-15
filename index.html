@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>סוכן GL — פקודות יומן אשראי</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --bg: #f5f4f0;
+  --surface: #ffffff;
+  --border: #e2e0d8;
+  --border2: #ccc9be;
+  --text: #1a1917;
+  --text2: #6b6760;
+  --text3: #9c9890;
+  --accent: #2563eb;
+  --accent-bg: #eff6ff;
+  --green-bg: #f0faf4;
+  --green: #16a34a;
+  --amber-bg: #fffbeb;
+  --amber: #b45309;
+  --blue-bg: #eff6ff;
+  --blue: #1d4ed8;
+  --red-bg: #fef2f2;
+  --red: #dc2626;
+  --radius: 8px;
+  --radius-lg: 12px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; min-height: 100vh; }
+.topbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; height: 52px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; }
+.topbar-title { font-size: 15px; font-weight: 600; letter-spacing: -0.3px; }
+.topbar-sub { font-size: 12px; color: var(--text2); margin-top: 1px; }
+.main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+
+/* Upload */
+.upload-zone { background: var(--surface); border: 2px dashed var(--border2); border-radius: var(--radius-lg); padding: 48px 24px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+.upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: var(--accent-bg); }
+.upload-zone input { display: none; }
+.upload-icon { font-size: 36px; margin-bottom: 12px; }
+.upload-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+.upload-sub { color: var(--text2); font-size: 13px; }
+.upload-btn { margin-top: 16px; display: inline-block; padding: 8px 20px; background: var(--accent); color: #fff; border-radius: var(--radius); font-size: 14px; font-weight: 500; cursor: pointer; border: none; }
+
+/* Stats */
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; }
+.stat-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+.stat-val { font-size: 22px; font-weight: 600; }
+.stat-val.warn { color: var(--amber); }
+
+/* Filters */
+.toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.filter-btn { font-size: 12px; padding: 5px 12px; border: 1px solid var(--border2); border-radius: 99px; background: var(--surface); cursor: pointer; color: var(--text2); transition: all .12s; }
+.filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+.filter-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.period-label { font-size: 13px; font-weight: 600; color: var(--text2); margin-right: auto; }
+
+/* Card section */
+.card-block { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); margin-bottom: 16px; overflow: hidden; }
+.card-block-header { padding: 10px 16px; background: #fafaf8; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+.card-block-name { font-size: 13px; font-weight: 600; }
+.card-total { margin-right: auto; font-size: 12px; color: var(--text2); }
+
+/* Table */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { padding: 7px 10px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; color: var(--text2); border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; background: #fafaf8; }
+td { padding: 6px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #fafaf8; }
+
+.badge { display: inline-flex; align-items: center; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.badge-gl { background: var(--green-bg); color: var(--green); }
+.badge-vendor { background: var(--blue-bg); color: var(--blue); }
+.badge-unclear { background: var(--amber-bg); color: var(--amber); }
+
+.merchant-cell { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-cell { font-size: 12px; color: var(--text2); }
+.num { direction: ltr; text-align: left; font-variant-numeric: tabular-nums; }
+.neg { color: var(--red); }
+
+/* Edit */
+.edit-btn { background: none; border: none; cursor: pointer; padding: 3px 6px; border-radius: 4px; color: var(--text3); font-size: 13px; }
+.edit-btn:hover { background: var(--border); color: var(--text); }
+.edit-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 4px 0; }
+.edit-form select { font-size: 12px; padding: 3px 6px; border: 1px solid var(--border2); border-radius: 6px; background: var(--surface); color: var(--text); max-width: 200px; }
+.save-btn { font-size: 12px; padding: 4px 12px; background: var(--accent); color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+.cancel-btn { font-size: 12px; padding: 4px 10px; background: none; border: 1px solid var(--border2); border-radius: 6px; cursor: pointer; color: var(--text2); }
+
+/* Actions */
+.actions { display: flex; gap: 10px; align-items: center; margin-top: 20px; }
+.dl-btn { padding: 9px 22px; background: var(--accent); color: #fff; border: none; border-radius: var(--radius); font-size: 14px; font-weight: 600; cursor: pointer; }
+.dl-btn:hover { background: #1d4ed8; }
+.dl-btn:disabled { opacity: .4; cursor: default; }
+.reset-btn { padding: 9px 16px; background: var(--surface); color: var(--text2); border: 1px solid var(--border2); border-radius: var(--radius); font-size: 14px; cursor: pointer; }
+
+.badge-vat-n { background: #f1f5f9; color: #475569; }
+.badge-vat-g { background: #fef9c3; color: #854d0e; }
+.badge-vat-h { background: #fce7f3; color: #9d174d; }
+
+/* Hidden */
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <div class="topbar-title">סוכן GL — פקודות יומן אשראי</div>
+    <div class="topbar-sub">חברה 6000 | SAP</div>
+  </div>
+  <div id="period-display" style="font-size:13px;color:var(--text2)"></div>
+</div>
+
+<div class="main">
+  <!-- Upload -->
+  <div id="upload-section">
+    <div class="upload-zone" id="dropzone" onclick="document.getElementById('file-input').click()"
+         ondragover="ev(event,'drag')" ondragleave="ev(event,'')" ondrop="handleDrop(event)">
+      <input type="file" id="file-input" accept=".xlsx,.xls" onchange="handleFile(this.files[0])">
+      <div class="upload-icon">📊</div>
+      <div class="upload-title">העלי קובץ Excel מהבנק</div>
+      <div class="upload-sub">גיליון "חיובים בשקלים" | גרור לכאן או לחצי לבחירה</div>
+      <button class="upload-btn" onclick="event.stopPropagation();" onmousedown="document.getElementById('file-input').click()">בחרי קובץ</button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results-section" class="hidden">
+    <div class="stats" id="stats"></div>
+    <div class="toolbar" id="toolbar">
+      <button class="filter-btn active" onclick="setFilter('all',this)">הכל</button>
+      <button class="filter-btn" onclick="setFilter('GL',this)">GL בלבד</button>
+      <button class="filter-btn" onclick="setFilter('לא ברור',this)">⚠ לא ברור</button>
+      <button class="filter-btn" onclick="setFilter('ספק',this)">ספקים</button>
+      <span class="period-label" id="period-label"></span>
+    </div>
+    <div id="table-area"></div>
+    <div class="actions">
+      <button class="dl-btn" id="dl-btn" onclick="exportExcel()">⬇ הורד Excel לSAP</button>
+      <button class="reset-btn" onclick="resetApp()">העלי קובץ חדש</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── CONFIG ───────────────────────────────────────────────────────────────────
+const CARD_MAP = {
+  '2455': { name: 'א. ראובני', cc: 'PR199' },
+  '4262': { name: 'א. אודי',   cc: 'PR208' },
+  '2629': { name: 'א. ניב',    cc: 'PR214' },
+  '9415': { name: 'ויזה דוד',  cc: 'P200'  }
+};
+
+const GL_CODES = {
+  '601170':'מתנות בשכר','602015':'ארועי חברה','603000':'נסיעות','603010':'חניה',
+  '603015':'קנסות רכבים','603016':'הוצאות רכב עובדים','603030':'ייעוץ','603040':'שכ"ד',
+  '603043':'דמי ניהול משרד לייף','603050':'אחזקת משרד','603051':'אחזקת משרד בנות',
+  '603060':'חשמל','603070':'מיסי עיריה','603080':'צרכי משרד והדפסות','603100':'טלפון-בזק',
+  '603102':'תקשורת אינטרנט','603104':'פלאפון/סלולרי','603110':'שליחויות','603120':'הובלות ומשלוחים',
+  '603130':'כיבודים (מוכר)','603140':'ארוח/אירוע','603160':'מחשב','603162':'אחזקת SAP',
+  '603163':'רישיונות תוכנה','603165':'אבטחת מידע','603170':'משפטיות','603180':'ביקורת רוא"ח',
+  '603200':'אגרות ודמי חבר','603210':'ספרות מקצועית','603220':'השתלמויות','603230':'תביעות משפטיות',
+  '603231':'ביטוח עסק וציוד','603240':'כיבודים (לא מוכר)','603242':'ארוחות ערב לנשארים',
+  '603260':'תרומות','603270':'מתנות ללקוחות/ספקים','605000':'רכב הוצאות','605002':'רכב הוצאות ליסינג',
+  '605003':'רכב הוצאות אחזקה','605040':'גיוס עובדים','609100':'הפרשי שער','609200':'הפרשים קטנים',
+  '691001':'דמי ניהול-בנק','691005':'עמלות-בנק'
+};
+
+const CC_OPTIONS = ['P200','PR199','PR208','PR214'];
+
+const VENDOR_PATTERNS = [
+  'FACEBK','GOOGLE','INSTAG','SPOTIF','YOUTUBEPREMIUM','FIGMA',
+  'פלאפון חשבון תקופתי','סלקום שירות','נטוויז','דרך ארץ הוראת קבע',
+  'הנתיב המהיר','דרכים מנוי','פנגו חשבונית חודשית','פנגו חשבונית מרכזת',
+  'פנגו- חשבונית מרכזת','פנגו- כבישי אגרה',
+  'הוצאת עתון הארץ','גלובס און ליין','מעריב סוף שבוע','מגזין אפוק',
+  'ל.ד קוברה','קוברה/איווקס','שחל טלרפואה','מי עדן','מי  עדן',
+  'אי וי אדג'
+];
+
+const BANK_FEE = ['דמי כרטיס /הנפקה','ש"ח מע"מ','לל מע"מ','לל מע\'מ','דמי כרטיס בנק'];
+
+// ─── CLASSIFICATION ────────────────────────────────────────────────────────────
+function isVendor(n) {
+  const u = n.toUpperCase();
+  return VENDOR_PATTERNS.some(p => u.includes(p.toUpperCase()));
+}
+
+function isBankFee(n) {
+  return BANK_FEE.some(p => n.includes(p));
+}
+
+function classify(merchant, digits) {
+  const n = merchant;
+  const nl = n.toLowerCase();
+  const card = CARD_MAP[digits] || { cc: 'P200' };
+  const carCC = digits !== '9415' ? card.cc : 'P200';
+
+  // Parking
+  if (/חניון|חניוני|חנייה|אחוזות החוף|אחוזה חוף/.test(n))
+    return { gl: '603010', cc: carCC };
+  if (/פנגו.?חניונים|פנגו חניונים/.test(n))
+    return { gl: '603010', cc: carCC };
+
+  // Car
+  if (/BMW|שרותי רחיצה|רחיצה רכב|שטיפת|תחנת דלק|דלק|משרד התחבורה|רשיונות רכ|פליקס|גז טבעי/.test(n))
+    return { gl: '605000', cc: carCC };
+  if (/פתרון יהודה|מוסך|טיפול רכב/.test(n))
+    return { gl: '605003', cc: 'P200' };
+
+  // Bank fees
+  if (/עמלות|דמי כרטיס/.test(n))
+    return { gl: '691005', cc: 'P200' };
+
+  // Food
+  if (/קפה|coffee|wolt|מסעדה|מסעדת|ארומה|פיצ|טאבון|בורקס|מינימרקט|נודלס|שומשום|לחם|מאפה/i.test(nl))
+    return { gl: '603240', cc: 'P200' };
+  if (/מרקט|שוק העיקר|אושר עד|סופרסל|שופרסל|מיקה מקס|סופר אבי|קולנוע ביתי/i.test(nl))
+    return { gl: '603240', cc: 'P200' };
+
+  // Gifts
+  if (/שובר|מתנה|מיתוקית|אהבה קטנה/.test(n))
+    return { gl: '603270', cc: 'P200' };
+
+  // Office supplies / printing
+  if (/אופיס|קופי|הדפסה|דפוס|ושלטים|טקסמן|אריזות|כלים חד פעמיים/.test(n))
+    return { gl: '603080', cc: 'P200' };
+
+  // Office maintenance
+  if (/סנטרל|מרכזים 2001|מבט אלקטר|מוצרי חשמל|איקאה/.test(n))
+    return { gl: '603050', cc: 'P200' };
+
+  // Books
+  if (/ספרים|המגדלור|ספרות/.test(n))
+    return { gl: '603210', cc: 'P200' };
+
+  // Design / consulting
+  if (/דיזיין|עיצוב|גולדשטיין/.test(n))
+    return { gl: '603030', cc: 'P200' };
+
+  // Security
+  if (/RISCO|אבטחה/.test(n))
+    return { gl: '603165', cc: 'P200' };
+
+  // Cellular
+  if (/הילקלטקס|קיי אס פי|קיי. אס|סלולר מרקט/.test(n))
+    return { gl: '603104', cc: 'P200' };
+
+  // Catering/events
+  if (/אילנס|MOOOB|אושפלאו|דלאל/.test(n))
+    return { gl: '603240', cc: 'P200' };
+
+  return { gl: '?', cc: 'P200' };
+}
+
+// ─── PARSER ────────────────────────────────────────────────────────────────────
+function parseSheet(ws) {
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+  const result = [];
+  let currentDigits = null;
+  let currentName = null;
+  let id = 0;
+
+  for (const row of rows) {
+    const col0 = String(row[0] || '');
+    const col2 = String(row[2] || '');
+
+    if (col0.includes('ארבע ספרות אחרונות')) {
+      const m = col0.match(/ארבע ספרות אחרונות\s*(\d+)/);
+      currentDigits = m ? m[1].trim() : null;
+      const nm = col0.match(/שם כרטיס[:\s]+([^ארבע]+?)(?:ארבע|$)/);
+      currentName = nm ? nm[1].trim() : (CARD_MAP[currentDigits]?.name || currentDigits);
+      // override with known names
+      if (currentDigits && CARD_MAP[currentDigits]) currentName = CARD_MAP[currentDigits].name;
+      continue;
+    }
+
+    if (!col2 || col2 === 'בית העסק' || col2 === 'nan') continue;
+
+    const merchant = col2.trim();
+    const dateCharge = String(row[0] || '').trim();
+    const dateTrans = String(row[1] || '').trim();
+    const amt = parseFloat(row[4]) || 0;
+
+    if (!merchant || merchant === 'תאריך חיוב') continue;
+
+    // Bank fee rows with zero amount — skip
+    if (isBankFee(merchant) && amt === 0) continue;
+
+    // Aggregate bank fees into one GL row
+    if (isBankFee(merchant) && amt !== 0) {
+      result.push({
+        id: id++, card_digits: currentDigits, card_name: currentName,
+        date_charge: dateCharge, date_trans: '',
+        merchant: 'עמלות בנק', amount: amt,
+        gl_code: '691005', gl_name: 'עמלות-בנק', cost_center: 'P200',
+        status: 'GL', vat: 'N', is_fee: true
+      });
+      continue;
+    }
+
+    if (isVendor(merchant)) {
+      result.push({
+        id: id++, card_digits: currentDigits, card_name: currentName,
+        date_charge: dateCharge, date_trans: dateTrans,
+        merchant, amount: amt, gl_code: '', gl_name: '', cost_center: '',
+        status: 'ספק', vat: '', is_fee: false
+      });
+      continue;
+    }
+
+    const { gl, cc } = classify(merchant, currentDigits);
+    result.push({
+      id: id++, card_digits: currentDigits, card_name: currentName,
+      date_charge: dateCharge, date_trans: dateTrans,
+      merchant, amount: amt,
+      gl_code: gl, gl_name: GL_CODES[gl] || '',
+      cost_center: cc,
+      status: gl === '?' ? 'לא ברור' : 'GL',
+      vat: gl !== '' && gl !== '?' ? 'N' : 'N',
+      is_fee: false
+    });
+  }
+  return result;
+}
+
+// ─── STATE ─────────────────────────────────────────────────────────────────────
+let allRows = [];
+let currentFilter = 'all';
+let editingId = null;
+let periodStr = '';
+
+// ─── FILE HANDLING ─────────────────────────────────────────────────────────────
+function ev(e, cls) {
+  e.preventDefault();
+  document.getElementById('dropzone').className = 'upload-zone' + (cls ? ' ' + cls : '');
+}
+
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('dropzone').className = 'upload-zone';
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+}
+
+function handleFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const wb = XLSX.read(e.target.result, { type: 'array' });
+    const ws = wb.Sheets['חיובים בשקלים'];
+    if (!ws) { alert('לא נמצא גיליון "חיובים בשקלים"'); return; }
+
+    allRows = parseSheet(ws);
+
+    // Extract period from first date_charge
+    const firstDate = allRows.find(r => r.date_charge)?.date_charge || '';
+    periodStr = firstDate ? firstDate.replace(/^(\d+)\/(\d+)\/(\d+)$/, '$2/$3') : '';
+
+    document.getElementById('upload-section').classList.add('hidden');
+    document.getElementById('results-section').classList.remove('hidden');
+    document.getElementById('period-display').textContent = periodStr ? 'תקופה: ' + periodStr : '';
+    document.getElementById('period-label').textContent = file.name;
+    currentFilter = 'all';
+    editingId = null;
+    render();
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ─── RENDER ────────────────────────────────────────────────────────────────────
+function setFilter(f, btn) {
+  currentFilter = f;
+  editingId = null;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  render();
+}
+
+function render() {
+  renderStats();
+  renderTable();
+}
+
+function renderStats() {
+  const gl = allRows.filter(r => r.status === 'GL');
+  const unc = allRows.filter(r => r.status === 'לא ברור');
+  const vend = allRows.filter(r => r.status === 'ספק');
+  const tot = gl.reduce((s, r) => s + r.amount, 0);
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="stat-label">עסקאות GL</div><div class="stat-val">${gl.length}</div></div>
+    <div class="stat"><div class="stat-label">סכום GL ₪</div><div class="stat-val">${fmt(tot)}</div></div>
+    <div class="stat"><div class="stat-label">ספקים (מחוץ)</div><div class="stat-val">${vend.length}</div></div>
+    <div class="stat"><div class="stat-label">⚠ לא ברור</div><div class="stat-val warn">${unc.length}</div></div>
+  `;
+}
+
+function fmt(n) {
+  return n.toLocaleString('he-IL', { maximumFractionDigits: 2 });
+}
+
+function renderTable() {
+  const filtered = currentFilter === 'all' ? allRows : allRows.filter(r => r.status === currentFilter);
+  const cards = [...new Set(filtered.map(r => r.card_digits))];
+  let html = '';
+
+  cards.forEach(cd => {
+    const rows = filtered.filter(r => r.card_digits === cd);
+    const glTotal = rows.filter(r => r.status === 'GL').reduce((s, r) => s + r.amount, 0);
+    const cardInfo = CARD_MAP[cd] || { name: cd };
+
+    html += `<div class="card-block">
+      <div class="card-block-header">
+        <span class="card-block-name">${cardInfo.name}</span>
+        <span style="font-size:12px;color:var(--text3)">•••• ${cd}</span>
+        <span class="card-total">GL: ₪${fmt(glTotal)}</span>
+      </div>
+      <table>
+        <thead><tr>
+          <th>תאריך עסקה</th><th>בית עסק</th><th>סכום ₪</th>
+          <th>סטטוס</th><th>מע"מ</th><th>קוד GL</th><th>שם GL</th><th>מרכז עלות</th><th></th>
+        </tr></thead>
+        <tbody>`;
+
+    rows.forEach(r => {
+      if (editingId === r.id) {
+        html += `<tr style="background:#f0f7ff">
+          <td>${r.date_trans || '—'}</td>
+          <td class="merchant-cell" title="${r.merchant}">${r.merchant}</td>
+          <td class="num ${r.amount < 0 ? 'neg' : ''}">${fmt(r.amount)}</td>
+          <td colspan="5">
+            <div class="edit-form">
+              <select id="es${r.id}">
+                <option ${r.status==='GL'?'selected':''}>GL</option>
+                <option ${r.status==='ספק'?'selected':''}>ספק</option>
+                <option ${r.status==='לא ברור'?'selected':''}>לא ברור</option>
+              </select>
+              <select id="ev${r.id}" title="קוד מע&quot;מ">
+                <option value="N" ${r.vat==='N'?'selected':''}>N — ללא מע"מ</option>
+                <option value="G" ${r.vat==='G'?'selected':''}>G — מע"מ 18%</option>
+                <option value="H" ${r.vat==='H'?'selected':''}>H — מע"מ שני שליש 12%</option>
+              </select>
+              <select id="eg${r.id}" style="max-width:200px">
+                ${Object.entries(GL_CODES).map(([k,v])=>`<option value="${k}" ${r.gl_code===k?'selected':''}>${k} – ${v}</option>`).join('')}
+              </select>
+              <select id="ec${r.id}">
+                ${CC_OPTIONS.map(c=>`<option ${r.cost_center===c?'selected':''}>${c}</option>`).join('')}
+              </select>
+            </div>
+          </td>
+          <td>
+            <button class="save-btn" onclick="saveEdit(${r.id})">שמור</button>
+            <button class="cancel-btn" onclick="editingId=null;render()">ביטול</button>
+          </td>
+        </tr>`;
+      } else {
+        const glText = r.gl_code && r.gl_code !== '?' ? r.gl_code : (r.gl_code === '?' ? '?' : '—');
+        const glName = r.gl_name || '—';
+        const vatBadge = r.status === 'GL' ? vatBadgeHtml(r.vat) : '';
+        html += `<tr>
+          <td style="color:var(--text2);font-size:12px">${r.date_trans || '—'}</td>
+          <td class="merchant-cell" title="${r.merchant}">${r.merchant}</td>
+          <td class="num ${r.amount < 0 ? 'neg' : ''}">${fmt(r.amount)}</td>
+          <td>${badgeHtml(r.status)}</td>
+          <td>${vatBadge}</td>
+          <td class="gl-cell">${glText}</td>
+          <td class="gl-cell">${glName}</td>
+          <td class="gl-cell">${r.cost_center || '—'}</td>
+          <td><button class="edit-btn" onclick="editingId=${r.id};render()" title="ערוך">✎</button></td>
+        </tr>`;
+      }
+    });
+
+    html += '</tbody></table></div>';
+  });
+
+  document.getElementById('table-area').innerHTML = html;
+}
+
+function badgeHtml(s) {
+  const cls = { GL: 'badge-gl', ספק: 'badge-vendor', 'לא ברור': 'badge-unclear' }[s] || '';
+  return `<span class="badge ${cls}">${s}</span>`;
+}
+
+function vatBadgeHtml(v) {
+  if (!v || v === '') return '';
+  const map = { N: ['badge-vat-n','N'], G: ['badge-vat-g','G 18%'], H: ['badge-vat-h','H 12%'] };
+  const [cls, label] = map[v] || ['badge-vat-n', v];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
+
+function onStatusChange(id) {
+  // no-op
+}
+
+function saveEdit(id) {
+  const s = document.getElementById('es' + id).value;
+  const v = document.getElementById('ev' + id)?.value || 'N';
+  const g = document.getElementById('eg' + id)?.value || '';
+  const c = document.getElementById('ec' + id)?.value || '';
+  const r = allRows.find(x => x.id === id);
+  if (!r) return;
+
+  if (s === 'ספק') {
+    r.status = 'ספק'; r.gl_code = ''; r.gl_name = ''; r.cost_center = ''; r.vat = '';
+  } else if (s === 'GL') {
+    r.status = 'GL'; r.gl_code = g; r.gl_name = GL_CODES[g] || ''; r.cost_center = c; r.vat = v;
+  } else {
+    r.status = 'לא ברור'; r.gl_code = g || '?'; r.gl_name = GL_CODES[g] || ''; r.cost_center = c; r.vat = v;
+  }
+  editingId = null;
+  render();
+}
+
+// ─── EXPORT ────────────────────────────────────────────────────────────────────
+function exportExcel() {
+  const glRows = allRows.filter(r => r.status === 'GL');
+  if (!glRows.length) { alert('אין שורות GL לייצוא'); return; }
+
+  const wb = XLSX.utils.book_new();
+  const cards = [...new Set(glRows.map(r => r.card_digits))];
+
+  cards.forEach(cd => {
+    const cardRows = glRows.filter(r => r.card_digits === cd);
+    const cardInfo = CARD_MAP[cd] || { name: cd };
+    const firstDate = cardRows[0]?.date_charge || '';
+    const period = firstDate.replace(/^(\d+)\/(\d+)\/(\d+)$/, '$2/$3');
+    const title = `${cardInfo.name} ${period}`;
+
+    const wsData = [];
+    wsData.push(['', '', '', '', '', '', 'F', `פקודה - ${title}`]);
+    wsData.push(['', 'טקסט כותרת', 'חשבון G/L', 'מחיר נטו לספק', 'מספר בריף', '', '', '']);
+    wsData.push(['H', title, firstDate, firstDate, `${cd}/${period}`, '6000', 'ILS', '']);
+    wsData.push(['', '', 'חשבון', 'סכום', 'WBS', 'מרכז עלות', 'ה.פנימית', 'מדיה']);
+    wsData.push(['', '', 'חשבון G/L', 'מחיר נטו לספק', 'מספר בריף', '', '', 'טקסט', 'תא.משלוח']);
+
+    let total = 0;
+
+    cardRows.forEach(r => {
+      const vat = r.vat || 'N';
+
+      if (vat === 'N') {
+        // Single row, full amount
+        wsData.push(['', '40', r.gl_code, round2(r.amount), '', r.cost_center, '', r.merchant, r.date_trans || r.date_charge]);
+        total += round2(r.amount);
+
+      } else if (vat === 'G') {
+        // Divide by 1.18: net to GL, 18% to 300100
+        const net = round2(r.amount / 1.18);
+        const vatAmt = round2(r.amount - net);
+        wsData.push(['', '40', r.gl_code, net, '', r.cost_center, '', r.merchant, r.date_trans || r.date_charge]);
+        wsData.push(['', '40', '300100', vatAmt, '', r.cost_center, '', r.merchant + ' מע"מ', r.date_trans || r.date_charge]);
+        total += net + vatAmt;
+
+      } else if (vat === 'H') {
+        // Divide by 1.12: net to GL, 12% to 300100
+        const net = round2(r.amount / 1.12);
+        const vatAmt = round2(r.amount - net);
+        wsData.push(['', '40', r.gl_code, net, '', r.cost_center, '', r.merchant, r.date_trans || r.date_charge]);
+        wsData.push(['', '40', '300100', vatAmt, '', r.cost_center, '', r.merchant + ' מע"מ', r.date_trans || r.date_charge]);
+        total += net + vatAmt;
+      }
+    });
+
+    // Total / vendor row
+    wsData.push(['D', '31', '2771', round2(total), '', '', '', title, '']);
+
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    ws['!cols'] = [{wch:4},{wch:6},{wch:12},{wch:14},{wch:14},{wch:12},{wch:10},{wch:28},{wch:14}];
+    XLSX.utils.sheet_add_aoa(ws, [['6000']], { origin: 'F3' });
+
+    const sheetName = cardInfo.name.substring(0, 31);
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  });
+
+  const fname = `GL_${periodStr.replace('/', '_') || 'export'}.xlsx`;
+  XLSX.writeFile(wb, fname);
+}
+
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function resetApp() {
+  allRows = [];
+  editingId = null;
+  currentFilter = 'all';
+  document.getElementById('results-section').classList.add('hidden');
+  document.getElementById('upload-section').classList.remove('hidden');
+  document.getElementById('file-input').value = '';
+}
+</script>
+</body>
+</html>
